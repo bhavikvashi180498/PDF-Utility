@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Utility - Odd/Even Page Splitter</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            text-align: center;
+        }
+        input[type="file"] {
+            margin: 20px 0;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .output {
+            margin-top: 20px;
+        }
+        .download-link {
+            display: inline-block;
+            margin: 10px;
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+        }
+        .loading {
+            display: none;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>PDF Utility - Odd/Even Page Splitter</h1>
+        <p>This tool helps you split multiple PDFs into combined odd and even pages for printing on single-sided printers.</p>
+        <p>Upload your PDFs, and it will create two separate PDFs: one with all odd pages and one with all even pages (with blanks inserted for alignment).</p>
+        
+        <input type="file" id="pdfInput" accept=".pdf" multiple>
+        <br>
+        <button id="processBtn" onclick="processPDFs()">Process PDFs</button>
+        
+        <div class="loading" id="loading">
+            Processing... Please wait.
+        </div>
+        
+        <div class="output" id="output"></div>
+    </div>
+
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script>
+        async function processPDFs() {
+            const fileInput = document.getElementById('pdfInput');
+            const loading = document.getElementById('loading');
+            const output = document.getElementById('output');
+            
+            if (!fileInput.files.length) {
+                alert('Please select PDF files first.');
+                return;
+            }
+            
+            loading.style.display = 'block';
+            output.innerHTML = '';
+            
+            try {
+                const oddPdf = await PDFLib.PDFDocument.create();
+                const evenPdf = await PDFLib.PDFDocument.create();
+                
+                for (let file of fileInput.files) {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdfDoc = await PDFLib.PDFDocument.load(arrayBuffer);
+                    const pageCount = pdfDoc.getPageCount();
+                    
+                    // Add odd pages
+                    for (let i = 0; i < pageCount; i += 2) {
+                        const [page] = await oddPdf.copyPages(pdfDoc, [i]);
+                        oddPdf.addPage(page);
+                    }
+                    
+                    // Add even pages
+                    for (let i = 1; i < pageCount; i += 2) {
+                        const [page] = await evenPdf.copyPages(pdfDoc, [i]);
+                        evenPdf.addPage(page);
+                    }
+                    
+                    // If odd number of pages, add blank page to even PDF
+                    if (pageCount % 2 === 1) {
+                        const blankPage = PDFLib.PDFPage.create(oddPdf); // Use the same size as last odd page? Wait, better to use a standard size.
+                        // Actually, to make blank, just add a new page, but need to set size.
+                        // For simplicity, add a blank page with A4 size.
+                        evenPdf.addPage([612, 792]); // A4 size in points
+                    }
+                }
+                
+                // Save PDFs
+                const oddBytes = await oddPdf.save();
+                const evenBytes = await evenPdf.save();
+                
+                // Create download links
+                const oddBlob = new Blob([oddBytes], { type: 'application/pdf' });
+                const evenBlob = new Blob([evenBytes], { type: 'application/pdf' });
+                
+                const oddUrl = URL.createObjectURL(oddBlob);
+                const evenUrl = URL.createObjectURL(evenBlob);
+                
+                output.innerHTML = `
+                    <h2>Download Split PDFs</h2>
+                    <a href="${oddUrl}" download="odd_pages.pdf" class="download-link">Download Odd Pages PDF</a>
+                    <a href="${evenUrl}" download="even_pages.pdf" class="download-link">Download Even Pages PDF</a>
+                `;
+                
+            } catch (error) {
+                console.error(error);
+                output.innerHTML = '<p style="color: red;">Error processing PDFs. Please try again.</p>';
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
